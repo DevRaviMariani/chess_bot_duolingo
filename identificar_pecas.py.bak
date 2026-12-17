@@ -1,0 +1,114 @@
+import cv2
+import numpy as np
+
+from config import TEMPLATES_DIR, SQUARE_SIZE
+from reconhecimento import extrair_tabuleiro
+from captura import capturar_tela
+
+SIMBOLOS = {
+    "torre_preta": "r",
+    "cavalo_preto": "n",
+    "bispo_preto": "b",
+    "dama_preta": "q",
+    "rei_preto": "k",
+    "peao_preto": "p",
+    "torre_branca": "R",
+    "cavalo_branco": "N",
+    "bispo_branco": "B",
+    "dama_branca": "Q",
+    "rei_branco": "K",
+    "peao_branco": "P",
+    "vazio": "."
+}
+
+
+def preparar_imagem(imagem):
+    imagem = cv2.resize(imagem, (96, 96))
+    imagem = imagem.astype(np.float32)
+    return imagem
+
+
+def carregar_templates():
+
+    templates = []
+
+    for arquivo in TEMPLATES_DIR.glob("*.png"):
+
+        nome = arquivo.stem.rsplit("_", 1)[0]
+
+        imagem = cv2.imread(str(arquivo))
+
+        if imagem is not None and nome in SIMBOLOS:
+
+            templates.append((
+                SIMBOLOS[nome],
+                preparar_imagem(imagem)
+            ))
+
+    if not templates:
+        raise RuntimeError("Nenhum template encontrado.")
+
+    return templates
+
+
+def identificar_casa(imagem, templates):
+
+    imagem = preparar_imagem(imagem)
+
+    melhor_peca = "."
+    menor_erro = float("inf")
+
+    for simbolo, template in templates:
+
+        erro = np.mean((imagem - template) ** 2)
+
+        if erro < menor_erro:
+            menor_erro = erro
+            melhor_peca = simbolo
+
+    return melhor_peca
+
+
+def identificar_tabuleiro(imagem, templates):
+
+    tabuleiro = extrair_tabuleiro(imagem)
+
+    resultado = []
+
+    for linha in range(8):
+
+        pecas = []
+
+        for coluna in range(8):
+
+            x = coluna * SQUARE_SIZE
+            y = linha * SQUARE_SIZE
+
+            casa = tabuleiro[
+                y:y + SQUARE_SIZE,
+                x:x + SQUARE_SIZE
+            ]
+
+            peca = identificar_casa(casa, templates)
+
+            pecas.append(peca)
+
+        resultado.append(pecas)
+
+    return resultado
+
+
+if __name__ == "__main__":
+
+    templates = carregar_templates()
+
+    print(f"Templates carregados: {len(templates)}")
+
+    imagem = capturar_tela()
+
+    tabuleiro = identificar_tabuleiro(imagem, templates)
+
+    print("\nTabuleiro reconhecido:\n")
+
+    for linha in tabuleiro:
+        print(" ".join(linha))
